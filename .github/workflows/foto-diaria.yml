@@ -1,0 +1,59 @@
+
+name: Foto diaria do Bugigangas
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 21 * * *'
+
+jobs:
+  capturar-mapa:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: |
+          pip install playwright requests
+          playwright install chromium --with-deps
+
+      - name: Capturar BlueMap
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          cat > captura.py <<'PY'
+          import os
+          import requests
+          from playwright.sync_api import sync_playwright
+
+          url = "http://enx-cirion-90.enx.host:10283/"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(
+                  viewport={"width": 1920, "height": 1080}
+              )
+              page.goto(url, wait_until="networkidle", timeout=120000)
+              page.wait_for_timeout(30000)
+              page.screenshot(path="foto-mundo.png")
+              browser.close()
+
+          webhook = os.environ["DISCORD_WEBHOOK"]
+
+          with open("foto-mundo.png", "rb") as foto:
+              resposta = requests.post(
+                  webhook,
+                  data={"content": "📸 **Foto diária do Bugigangas!**"},
+                  files={"file": ("foto-mundo.png", foto, "image/png")},
+                  timeout=120
+              )
+
+          resposta.raise_for_status()
+          print("Foto enviada com sucesso!")
+          PY
+
+          python captura.py
